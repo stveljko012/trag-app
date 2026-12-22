@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  date,
   index,
   integer,
   jsonb,
@@ -152,3 +153,9 @@ export const driverAssignments = pgTable(
     index('driver_assignments_device_started_idx').on(t.deviceId, t.startedAt),
   ],
 );
+
+/** Belgrade days whose Telegram digest went out, so restarts don't send it again. */
+export const digestSends = pgTable('digest_sends', {
+  day: date('day', { mode: 'string' }).primaryKey(),
+  sentAt: timestamp('sent_at', { withTimezone: true }).notNull().defaultNow(),
+});

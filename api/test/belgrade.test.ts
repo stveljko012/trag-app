@@ -5,6 +5,7 @@ import {
   belgradeDayRange,
   belgradeMidnight,
   belgradeOffsetMs,
+  belgradeTime,
   isValidDay,
 } from '../src/time/belgrade.js';
 
@@ -52,6 +53,11 @@ describe('Belgrade day boundaries', () => {
     expect(belgradeDay(new Date('2026-10-29T22:59:59Z'))).toBe('2026-10-29');
     expect(belgradeDay(new Date('2026-10-29T23:00:00Z'))).toBe('2026-10-30');
     expect(belgradeDay(new Date('2026-07-14T22:00:00Z'))).toBe('2026-07-15');
+  });
+
+  it('gives 24-hour wall-clock time', () => {
+    expect(belgradeTime(new Date('2026-01-14T23:05:00Z'))).toBe('00:05');
+    expect(belgradeTime(new Date('2026-07-15T12:30:00Z'))).toBe('14:30');
   });
 
   it('reports the offset around the autumn switch', () => {

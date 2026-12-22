@@ -65,6 +65,21 @@ still requires TypeScript 5 as a peer while this repo uses 6. The published spec
 (stops actually return `latitude`/`longitude`, events carry `geofenceId`), so `traccar.ts` narrows
 and corrects the generated types.
 
+### Daily digest (Telegram)
+
+Every morning Trag can post the previous day (Belgrade time) to one Telegram chat: distance, trips,
+driving time, drivers, locations visited and alarms per vehicle.
+
+1. In Telegram, message `@BotFather`, send `/newbot` and copy the token into `TELEGRAM_TOKEN`.
+2. Send the new bot a message, or add it to a group and send `/start@<bot name>` there.
+3. Open `https://api.telegram.org/bot<token>/getUpdates` and copy `message.chat.id` into
+   `TELEGRAM_CHAT_ID` (group ids are negative).
+4. Optionally set `TELEGRAM_DIGEST_TIME` (default `07:00`), then restart Trag.
+
+If Trag starts after the send time and yesterday's digest was not sent yet, it goes out right away.
+Failed sends are retried every 10 minutes. To preview it locally, run
+`npm run digest -w @trag/api -- [YYYY-MM-DD]`; add `--send` to also post it.
+
 ### Database
 
 Trag uses its own database `trag` in the same Postgres instance as Traccar and never touches the
@@ -157,6 +172,8 @@ needed, the workflow uses `GITHUB_TOKEN`.
    ADMIN_PASSWORD=<at least 10 characters>
    ADMIN_NAME=<owner name>
    CLIENT_NAME=<client name, e.g. Unique Garden>
+   TELEGRAM_TOKEN=<optional, see Daily digest>
+   TELEGRAM_CHAT_ID=<optional>
    ```
    The owner is created on first start while the users table is empty. `CLIENT_NAME` shows in
    the page title ("Trag · Unique Garden"); without it the title is just "Trag".

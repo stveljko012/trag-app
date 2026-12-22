@@ -73,3 +73,9 @@ export function belgradeDay(instant: Date = new Date()): string {
   const p = belgradeParts(instant);
   return `${p.year}-${p.month}-${p.day}`;
 }
+
+/** Belgrade wall-clock time of `instant`, as 24-hour HH:MM. */
+export function belgradeTime(instant: Date): string {
+  const p = belgradeParts(instant);
+  return `${p.hour}:${p.minute}`;
+}

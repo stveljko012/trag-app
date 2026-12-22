@@ -24,6 +24,13 @@ const envSchema = z.object({
   TRACCAR_PASS: optional,
   // Shared with Traccar's position forwarding (X-Webhook-Secret); unset turns the webhook off.
   WEBHOOK_SECRET: optional,
+  // Daily digest: a bot token and the chat it posts to; off unless both are set.
+  TELEGRAM_TOKEN: optional,
+  TELEGRAM_CHAT_ID: optional,
+  // When the digest of the previous day goes out, Belgrade time.
+  TELEGRAM_DIGEST_TIME: optional
+    .transform((v) => v ?? '07:00')
+    .pipe(z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'must be HH:MM')),
 });
 
 export type Config = z.infer<typeof envSchema>;

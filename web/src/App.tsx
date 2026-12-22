@@ -6,6 +6,7 @@ import { EventsPage } from './pages/EventsPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { LocationsPage } from './pages/LocationsPage';
 import { LoginPage } from './pages/LoginPage';
+import { AssistantPage } from './pages/AssistantPage';
 import { MapPage } from './pages/MapPage';
 import { PlaceholderPage } from './pages/PlaceholderPage';
 
@@ -24,7 +25,7 @@ const router = createBrowserRouter([
       { path: 'locations', element: <LocationsPage /> },
       { path: 'work-log', element: <PlaceholderPage title="Dnevnik rada" /> },
       { path: 'events', element: <EventsPage /> },
-      { path: 'assistant', element: <PlaceholderPage title="Asistent" /> },
+      { path: 'assistant', element: <AssistantPage /> },
       { path: '*', element: <PlaceholderPage title="Stranica nije pronađena" /> },
     ],
   },

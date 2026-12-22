@@ -15,6 +15,13 @@
       "when": 1793363365372,
       "tag": "0001_drivers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797957124565,
+      "tag": "0002_digest_sends",
+      "breakpoints": true
     }
   ]
 }

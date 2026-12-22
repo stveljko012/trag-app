@@ -9,20 +9,22 @@ import {
   Plus,
   Satellite,
   ScanSearch,
+  X,
 } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { CircleMarker, Polyline } from 'react-leaflet';
 import { Link } from 'react-router';
 import { useLiveVehicles } from '../api/live';
 import { useLocations, useRoute, useVehicles } from '../api/queries';
 import { useMe } from '../auth/useAuth';
+import { MileageAnswer, Searching } from '../components/assistant/MockAssistant';
+import { MAP_SUGGESTION, useMockAsk } from '../lib/mockAssistant';
 import { VehicleDetails } from '../components/fleet/VehicleDetails';
 import { VehicleList } from '../components/fleet/VehicleList';
 import { AnimatedMarker, MOVE_MS } from '../components/map/AnimatedMarker';
 import { BaseMap, type Basemap, MapClick } from '../components/map/BaseMap';
 import { vehicleIcon } from '../components/map/icons';
 import { LocationsLayer } from '../components/map/LocationsLayer';
-import { Missing } from '../components/Missing';
 import { Dot } from '../components/ui';
 import { type Filter, filterVehicles } from '../lib/fleetFilter';
 import { buttonClass, cn, themeColor } from '../lib/ui';
@@ -44,13 +46,9 @@ function readBasemap(): Basemap {
     return 'map';
   }
 }
-// "Ask the map" bar is hidden until the AI assistant (Phase 5) exists.
-const SHOW_ASK = false;
-const ASK_EXAMPLES = [
-  'Ko je najbliži klijentu Marković gradnja?',
-  'Koja vozila su trenutno u Beogradu?',
-  'Gde je bio Sprinter u 11h?',
-];
+// "Ask the map" bar. MOCK for a screen recording (lib/mockAssistant.ts): no
+// backend calls, every question answers with today's mileage.
+const SHOW_ASK = true;
 
 export function MapPage() {
   const { data: me } = useMe();
@@ -71,6 +69,11 @@ export function MapPage() {
   const [following, setFollowing] = useState(false);
   const [routeIndex, setRouteIndex] = useState<number | null>(null);
   const [layers, setLayers] = useState({ locations: true, route: true, speed: true });
+  const [askOpen, setAskOpen] = useState(false);
+  const [askInput, setAskInput] = useState('');
+  const askInputRef = useRef<HTMLInputElement>(null);
+  const [asked, setAsked] = useState('');
+  const mockAsk = useMockAsk();
 
   const all = useMemo(() => vehicles.data ?? [], [vehicles.data]);
   const visible = useMemo(() => filterVehicles(all, filter, query), [all, filter, query]);
@@ -112,6 +115,40 @@ export function MapPage() {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, []);
+
+  function ask(prompt: string) {
+    const text = prompt.trim();
+    if (!text || mockAsk.status === 'searching') return;
+    select(null);
+    setAsked(text);
+    setAskInput('');
+    mockAsk.ask(fitAll);
+  }
+
+  function submitAsk(e: FormEvent) {
+    e.preventDefault();
+    ask(askInput);
+  }
+
+  function closeAsk() {
+    mockAsk.reset();
+    setAsked('');
+  }
+
+  /** The bar starts as just its icon button; opening widens it and focuses the input. */
+  function toggleAsk() {
+    if (askOpen) {
+      closeAsk();
+      setAskInput('');
+      setAskOpen(false);
+    } else {
+      setAskOpen(true);
+      // After the width transition has started, so the caret does not jump the layout.
+      setTimeout(() => askInputRef.current?.focus({ preventScroll: true }), 120);
+    }
+  }
+
+  const vehicleByName = useMemo(() => new Map(all.map((v) => [v.name, v])), [all]);
 
   function fitAll() {
     const points = all.flatMap((v) =>
@@ -257,37 +294,97 @@ export function MapPage() {
         </BaseMap>
 
         {SHOW_ASK && (
-          <div className="pointer-events-none absolute top-4 right-[76px] left-4 z-800 flex max-w-[780px] flex-col gap-2 max-md:top-3 max-md:right-[68px] max-md:left-3 [&>*]:pointer-events-auto">
-            <Missing>
-              <div className={cn(floatPanel, 'flex items-center gap-2.5 rounded-[14px] p-1.5')}>
-                <span className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-primary text-white">
-                  <MessageSquare size={20} />
-                </span>
-                <input
-                  className="min-w-0 flex-1 bg-transparent text-[0.95rem] outline-none"
-                  placeholder="Pitajte mapu… npr. Ko je najbliži klijentu Marković gradnja?"
-                />
-                <button
-                  type="button"
-                  className="h-10 rounded-[10px] bg-dark px-4 font-semibold text-white"
-                >
-                  Pitaj
-                </button>
-              </div>
-            </Missing>
-            <Missing className="max-w-full self-start">
-              <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
-                {ASK_EXAMPLES.map((q) => (
+          <div className="pointer-events-none absolute top-4 right-[76px] bottom-20 left-4 z-800 flex max-w-[780px] flex-col items-start gap-2 max-md:top-3 max-md:right-[68px] max-md:left-3 [&>*]:pointer-events-auto">
+            <form
+              onSubmit={submitAsk}
+              className={cn(
+                floatPanel,
+                'flex items-center gap-2.5 overflow-hidden rounded-[14px] p-1.5 transition-[width] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)]',
+                askOpen ? 'w-full' : 'w-[52px]',
+              )}
+            >
+              <button
+                type="button"
+                onClick={toggleAsk}
+                aria-label={askOpen ? 'Zatvori pitanje' : 'Pitajte mapu'}
+                aria-expanded={askOpen}
+                className="grid size-10 shrink-0 place-items-center rounded-[10px] bg-primary text-white transition-colors hover:bg-primary-hover"
+              >
+                <MessageSquare size={20} />
+              </button>
+              <input
+                ref={askInputRef}
+                value={askInput}
+                tabIndex={askOpen ? 0 : -1}
+                onChange={(e) => setAskInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') toggleAsk();
+                }}
+                className={cn(
+                  'min-w-0 flex-1 bg-transparent text-[0.95rem] outline-none transition-opacity duration-300',
+                  askOpen ? 'opacity-100 delay-150' : 'opacity-0',
+                )}
+                placeholder="Pitajte mapu…"
+              />
+              <button
+                type="submit"
+                tabIndex={askOpen ? 0 : -1}
+                disabled={!askInput.trim() || mockAsk.status === 'searching'}
+                className={cn(
+                  'h-10 shrink-0 rounded-[10px] bg-dark px-4 font-semibold text-white transition-opacity duration-300 disabled:opacity-50',
+                  !askOpen && 'opacity-0!',
+                )}
+              >
+                Pitaj
+              </button>
+            </form>
+
+            {askOpen && mockAsk.status === null && !selected && (
+              <button
+                type="button"
+                onClick={() => ask(MAP_SUGGESTION)}
+                className="h-8 max-w-full truncate rounded-full border border-border bg-surface px-3 text-[0.85rem] shadow-card animate-rise-in [animation-delay:250ms] hover:bg-surface-muted max-md:text-[0.8rem]"
+              >
+                {MAP_SUGGESTION}
+              </button>
+            )}
+
+            {mockAsk.status && (
+              <div
+                className={cn(
+                  floatPanel,
+                  'flex max-h-full w-[420px] max-w-full flex-col overflow-hidden rounded-2xl animate-rise-in',
+                )}
+              >
+                <div className="flex items-start gap-3 border-b border-border px-4 py-3">
+                  <div className="min-w-0 flex-1 text-[0.9rem] font-semibold">{asked}</div>
                   <button
-                    key={q}
                     type="button"
-                    className="h-8 shrink-0 whitespace-nowrap rounded-full border border-border bg-surface px-3 text-[0.85rem] max-md:text-[0.8rem]"
+                    aria-label="Zatvori"
+                    onClick={closeAsk}
+                    className="-mr-1.5 grid size-7 shrink-0 place-items-center rounded-md text-muted hover:bg-surface-muted"
                   >
-                    {q}
+                    <X size={16} />
                   </button>
-                ))}
+                </div>
+                <div className="min-h-0 overflow-y-auto overscroll-contain p-4">
+                  {mockAsk.status === 'searching' ? (
+                    <Searching />
+                  ) : (
+                    <MileageAnswer
+                      bordered={false}
+                      canPick={(row) => !!vehicleByName.get(row.plate)?.position}
+                      onPick={(row) => {
+                        const vehicle = vehicleByName.get(row.plate);
+                        if (!vehicle) return;
+                        closeAsk();
+                        select(vehicle.id);
+                      }}
+                    />
+                  )}
+                </div>
               </div>
-            </Missing>
+            )}
           </div>
         )}
 
@@ -388,7 +485,7 @@ export function MapPage() {
             className={cn(
               'pointer-events-none absolute bottom-4 left-4 z-900 flex w-[380px] flex-col max-md:fixed max-md:top-auto max-md:right-0 max-md:bottom-0 max-md:left-0 max-md:z-1200 max-md:max-h-[78dvh] max-md:w-auto [&>*]:pointer-events-auto [&>*]:max-h-full',
               // Below the ask bar when it is shown, otherwise at the top like the map controls.
-              SHOW_ASK ? 'top-[132px]' : 'top-4',
+              SHOW_ASK ? 'top-[80px]' : 'top-4',
             )}
           >
             <VehicleDetails

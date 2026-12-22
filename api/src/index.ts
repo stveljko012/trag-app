@@ -5,6 +5,10 @@ import { countUsers, ensureOwner } from './auth/users.js';
 import { loadConfig } from './config.js';
 import { migrate } from './db/migrate.js';
 import { createDatabase } from './db/client.js';
+import { loadDigest } from './digest/digest.js';
+import { formatDigest } from './digest/format.js';
+import { DigestScheduler, sendOnce } from './digest/scheduler.js';
+import { TelegramClient } from './digest/telegram.js';
 import { LiveHub } from './fleet/liveHub.js';
 import { TraccarClient } from './traccar/traccar.js';
 
@@ -55,6 +59,28 @@ const app = buildApp({
   liveHub,
 });
 
+let digestScheduler: DigestScheduler | undefined;
+if (config.TELEGRAM_TOKEN && config.TELEGRAM_CHAT_ID) {
+  const telegram = new TelegramClient({
+    token: config.TELEGRAM_TOKEN,
+    chatId: config.TELEGRAM_CHAT_ID,
+  });
+  digestScheduler = new DigestScheduler({
+    sendTime: config.TELEGRAM_DIGEST_TIME,
+    deliver: (day) =>
+      sendOnce(db, day, async () => {
+        const digest = await loadDigest(traccar, db, day);
+        for (const message of formatDigest(digest, config.CLIENT_NAME ?? config.APP_NAME)) {
+          await telegram.sendMessage(message);
+        }
+      }),
+  });
+  digestScheduler.start();
+  console.log(`Daily digest goes to Telegram at ${config.TELEGRAM_DIGEST_TIME} (Belgrade)`);
+} else if (config.TELEGRAM_TOKEN || config.TELEGRAM_CHAT_ID) {
+  console.warn('Daily digest is off: set both TELEGRAM_TOKEN and TELEGRAM_CHAT_ID');
+}
+
 const server = serve({ fetch: app.fetch, port: config.PORT }, (info) => {
   console.log(`${config.APP_NAME} API listening on :${info.port}`);
 });
@@ -70,6 +96,7 @@ function shutdown(signal: string) {
   liveHub.close();
   server.close(async (err) => {
     if (err) console.error(err);
+    await digestScheduler?.stop();
     await database.pool.end().catch((e: unknown) => console.error(e));
     process.exit(err ? 1 : 0);
   });
